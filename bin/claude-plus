@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# claude-plus: launch the official `claude` CLI with a right-side info panel.
+set -euo pipefail
+
+if ! command -v tmux >/dev/null 2>&1; then
+  echo "claude-plus needs tmux (brew install tmux / apt install tmux)" >&2
+  exit 1
+fi
+
+if ! command -v claude >/dev/null 2>&1; then
+  echo "claude-plus needs the official 'claude' CLI on PATH" >&2
+  exit 1
+fi
+
+if [[ -n "${TMUX:-}" ]]; then
+  echo "Already inside tmux. Run claude-plus from a plain terminal." >&2
+  exit 1
+fi
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SIDEBAR="$SCRIPT_DIR/sidebar.sh"
+SESSION="claude-plus-$$"
+REFRESH="${CLAUDE_PLUS_REFRESH:-5}"
+WIDTH="${CLAUDE_PLUS_WIDTH:-32%}"
+
+CLAUDE_CMD="claude"
+if [[ $# -gt 0 ]]; then
+  CLAUDE_CMD="claude $*"
+fi
+
+tmux new-session -d -s "$SESSION" "$CLAUDE_CMD"
+
+if ! tmux split-window -h -l "$WIDTH" -t "$SESSION" \
+      "while true; do clear; \"$SIDEBAR\"; sleep $REFRESH; done" 2>/dev/null; then
+  tmux split-window -h -p 32 -t "$SESSION" \
+      "while true; do clear; \"$SIDEBAR\"; sleep $REFRESH; done"
+fi
+
+tmux select-pane -t "$SESSION":0.0
+tmux set-option -t "$SESSION" status off >/dev/null 2>&1 || true
+
+exec tmux attach -t "$SESSION"
